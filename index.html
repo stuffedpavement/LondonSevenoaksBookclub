@@ -88,19 +88,24 @@ select.chip{appearance:none;padding-right:26px;background:url("data:image/svg+xm
 .list-low b{font-family:var(--display);font-size:18px}
 .note{font-size:13px;color:var(--muted)}
 nav.tabs{position:sticky;top:0;z-index:40;background:rgba(244,239,230,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--rule)}
-nav.tabs .wrap{display:flex;align-items:center;gap:22px;height:52px}
+nav.tabs .wrap{display:flex;align-items:center;gap:10px;height:52px}
 nav.tabs .brand{font:italic 700 19px var(--display);margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:560px){nav.tabs .brand{font-size:15px}nav.tabs .wrap{gap:14px}}
-nav.tabs a{color:var(--muted);text-decoration:none;font-weight:500;font-size:15px;padding:15px 0 13px;border-bottom:2px solid transparent}
-nav.tabs a.on{color:var(--ink);border-bottom-color:var(--plum)}
+@media (max-width:560px){nav.tabs .brand{font-size:14px}nav.tabs .wrap{gap:6px}nav.tabs a{padding:7px 12px;font-size:14px}}
+nav.tabs .wrap{height:60px}
+nav.tabs a{color:var(--plum);text-decoration:none;font-weight:600;font-size:15px;padding:9px 18px;border:1.5px solid var(--plum);border-radius:999px;white-space:nowrap;transition:background .15s,color .15s}
+nav.tabs a:hover{background:#ead9e1}
+nav.tabs a.on{background:var(--plum);color:#fff}
+nav.tabs a:focus-visible{outline:2px solid var(--ochre);outline-offset:2px}
+nav.tabs .short{display:none}
+@media (max-width:560px){nav.tabs .brand{white-space:normal;overflow:visible;font-size:14px;line-height:1.15}}
 footer{padding:40px 0 60px;color:var(--muted);font-size:13px}
 .tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--paper);font-size:12px;padding:6px 9px;border-radius:3px;opacity:0;transition:opacity .12s;z-index:50;max-width:240px}
 </style>
 </head>
 <body>
 <nav class="tabs"><div class="wrap">
-  <span class="brand">The London &amp; Sevenoaks BookClub</span>
-  <a href="#" data-tab="overview">Overview</a><a href="#books" data-tab="books">All books</a>
+  <span class="brand"><span class="long">The London &amp; Sevenoaks BookClub</span><span class="short">London &amp; Sevenoaks</span></span>
+  <a href="#" data-tab="overview">Overview</a><a href="#books" data-tab="books">All Books</a>
 </div></nav>
 <main id="overview">
 <header class="hero"><div class="wrap">
@@ -157,6 +162,7 @@ footer{padding:40px 0 60px;color:var(--muted);font-size:13px}
   <div class="controls">
     <input id="q" type="search" placeholder="Search title, author or venue" aria-label="Search books">
     <select class="chip" id="fPicker" aria-label="Chosen by"></select>
+    <select class="chip" id="fCountry" aria-label="Author nationality"></select>
     <div class="chips" id="fType"></div>
     <select class="chip" id="sort" aria-label="Sort">
       <option value="new">Newest first</option><option value="old">Oldest first</option>
@@ -345,8 +351,10 @@ hbars($('#genre'), count(read, b => b.genre), {labelW:150, color: k => gcol[k]})
 })();
 
 /* ---------- full list ---------- */
-const state = {q:'', picker:'', type:'', sort:'new'};
+const state = {q:'', picker:'', country:'', type:'', sort:'new'};
 $('#fPicker').innerHTML = `<option value="">Chosen by anyone</option>` + pickRows.map(([p]) => `<option>${esc(p)}</option>`).join('');
+$('#fCountry').innerHTML = `<option value="">Any author nationality</option>` + count(BOOKS, b => b.country).map(([c,n]) => `<option value="${esc(c)}">${esc(c)} (${n})</option>`).join('');
+$('#fCountry').onchange = e => { state.country = e.target.value; render(); };
 $('#fType').innerHTML = ['All','Fiction','Non-fiction'].map(t => `<button class="chip" aria-pressed="${t==='All'}" data-t="${t==='All'?'':t}">${t}</button>`).join('');
 $('#fType').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.type = b.dataset.t;
   $('#fType').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); render(); };
@@ -355,7 +363,7 @@ $('#fPicker').onchange = e => { state.picker = e.target.value; render(); };
 $('#sort').onchange = e => { state.sort = e.target.value; render(); };
 function render(){
   let rows = BOOKS.filter(b => (!state.q || (b.title+' '+b.author+' '+b.venue).toLowerCase().includes(state.q))
-    && (!state.picker || pickersOf(b).includes(state.picker)) && (!state.type || b.fnf === state.type));
+    && (!state.picker || pickersOf(b).includes(state.picker)) && (!state.country || b.country === state.country) && (!state.type || b.fnf === state.type));
   const s = state.sort;
   rows.sort(s==='old' ? (a,b)=>a.date.localeCompare(b.date) : s==='title' ? (a,b)=>a.title.replace(/^The /,'').localeCompare(b.title.replace(/^The /,''))
     : s==='score' ? (a,b)=>(b.enjoy??-1)-(a.enjoy??-1) || b.date.localeCompare(a.date) : (a,b)=>b.date.localeCompare(a.date));
@@ -365,14 +373,13 @@ function render(){
     const notes = [b.comment, b.scoreNote ? 'Scores: ' + b.scoreNote : null, b.dateNote].filter(Boolean);
     return `<article class="book">${coverHTML(b)}<div>
       <h4>${esc(b.title)}</h4><div class="by">${esc(b.author)}<span class="tag">${b.fnf}</span><span class="tag">${esc(b.genre)}</span></div>
-      <div class="meta">${fmtDate(b.date)} · chosen by ${esc(b.picker)} · ${esc(b.venue)}</div>
+      <div class="meta">Author from ${esc(b.country)} · ${fmtDate(b.date)} · chosen by ${esc(b.picker)} · ${esc(b.venue)}</div>
       ${notes.length ? `<details><summary>The club’s notes</summary>${notes.map(t => `<p>${esc(t)}</p>`).join('')}</details>` : ''}
     </div><div class="score">${score}</div></article>`;
   }).join('');
   watchCovers($('#list'));
 }
 render();
-$('nav.tabs a[data-tab=books]').textContent = `All ${BOOKS.length} books`;
 function route(){
   const books = location.hash === '#books';
   $('#overview').hidden = books; $('#books').hidden = !books;
